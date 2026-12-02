@@ -1,7 +1,7 @@
 # Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
 
 client_id = "1ee421cb2378d5c12d2e8db82cf62e69"
-name = "Product-Customized-App"
+name = "Designify – Product Customizer"
 application_url = "https://product-customized-app.onrender.com"
 embedded = true
 
