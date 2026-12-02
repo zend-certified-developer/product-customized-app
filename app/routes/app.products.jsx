@@ -102,187 +102,121 @@ export async function action({ request }) {
 export default function Products() {
   const fetcher = useFetcher();
   const shopify = useAppBridge();
-const navigate = useNavigate();
-const [selectedProducts, setSelectedProducts] =
-  useState([]);
+  const navigate = useNavigate();
 
-const [settings, setSettings] =
-  useState({});
- 
-const { products } = useLoaderData();
+  const { products } = useLoaderData();
 
-  
-    const openProductPicker =
-  async () => {
-    const products =
-      await shopify.resourcePicker({
-        type: "product",
-        multiple: true,
-      });
+  const openProductPicker = async () => {
+    const picked = await shopify.resourcePicker({
+      type: "product",
+      multiple: true,
+    });
 
-    if (products) {
-    
-      setSelectedProducts(products);
+    if (picked && picked.length > 0) {
+      fetcher.submit(
+        { products: JSON.stringify(picked) },
+        { method: "POST" }
+      );
     }
   };
- 
+
   return (
     <s-page heading="Products">
       <div
-  style={{
-    display: "flex",
-    justifyContent: "space-between",
-    marginBottom: "20px",
-  }}
->
-  <h2>Manage Customizable Products</h2>
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          marginBottom: "20px",
+        }}
+      >
+        <h2>Manage Customizable Products</h2>
 
-  <s-button onClick={openProductPicker}>
-    Select Products
-  </s-button>
-</div>
-    {products.length === 0 && (
-  <div className="empty-state">
+        <s-button
+          onClick={openProductPicker}
+          loading={fetcher.state === "submitting"}
+        >
+          Select Products
+        </s-button>
+      </div>
 
-    <h2>📦 No Products Added</h2>
+      {products.length === 0 && (
+        <div className="empty-state">
+          <h2>📦 No Products Added</h2>
+          <p>Select products from Shopify to start customization.</p>
+        </div>
+      )}
 
-    <p>
-      Select products from Shopify to start
-      customization.
-    </p>
+      <hr />
 
+      {products.map((product) => {
+        return (
+          <div
+            className="variant-card"
+            key={product.id}
+            style={{
+              border: "1px solid #ddd",
+              padding: "20px",
+              marginBottom: "20px",
+              borderRadius: "8px",
+            }}
+          >
+            <div className="product-header">
+              <img
+                src={product.image}
+                width="100"
+                style={{ borderRadius: "10px" }}
+              />
 
-  </div>
-)}
+              <div>
+                <h2>{product.title}</h2>
+                <p>₹{product.price}</p>
+              </div>
+            </div>
 
-<br />
-<br />
+            <div
+              style={{
+                display: "flex",
+                gap: "10px",
+                marginTop: "20px",
+              }}
+            >
+              <button
+                onClick={() =>
+                  navigate(
+                    `/app/product/${product.productId.split("/").pop()}`
+                  )
+                }
+              >
+                Edit
+              </button>
 
-{selectedProducts.length > 0 && (
-  <s-button
-    loading={
-      fetcher.state ===
-      "submitting"
-    }
-    onClick={() =>
-fetcher.submit(
-{
-  products: JSON.stringify(
-    selectedProducts
-  ),
-
-  settings: JSON.stringify(
-    settings
-  ),
-
-
-},
-{
-  method: "POST",
-}
-)
-    }
-  >
-    Save Products
-  </s-button>
-)}
-
-<hr />
-
-{products.map((product) => {
-  
-  return (
-    <div className="variant-card"
-      key={product.id}
-      style={{
-        border: "1px solid #ddd",
-        padding: "20px",
-        marginBottom: "20px",
-        borderRadius: "8px",
-      }}
-    >
-      <div className="product-header">
-
-  <img
-    src={product.image}
-    width="100"
-    style={{
-      borderRadius: "10px",
-    }}
-  />
-
-  <div>
-    <h2>{product.title}</h2>
-
-    <p>₹{product.price}</p>
-
-  </div>
-
-</div>
-
-    
-<div
-  style={{
-    display: "flex",
-    gap: "10px",
-    marginTop: "20px",
-  }}
->
-  <button
-    onClick={() =>
-      navigate(
-        `/app/product/${product.productId.split("/").pop()}`
-      )
-    }
-  >
-    Edit
-  </button>
-
-  <s-button
-    tone="critical"
-    onClick={() =>
-      fetcher.submit(
-        {
-          deleteProductId: product.productId,
-        },
-        {
-          method: "POST",
-        }
-      )
-    }
-  >
-    Delete Product
-  </s-button>
-</div>
-
-    </div>
-  );
-})}
-
-
+              <s-button
+                tone="critical"
+                onClick={() =>
+                  fetcher.submit(
+                    { deleteProductId: product.productId },
+                    { method: "POST" }
+                  )
+                }
+              >
+                Delete Product
+              </s-button>
+            </div>
+          </div>
+        );
+      })}
 
       {fetcher.data?.saved && (
-  <p
-    style={{
-      color: "green",
-      marginTop: "20px",
-    }}
-  >
-    Product saved successfully.
-  </p>
-)}
+        <p style={{ color: "green", marginTop: "20px" }}>
+          Product saved successfully.
+        </p>
+      )}
 
-{fetcher.data?.deleted && (
-  <p
-    style={{
-      color: "red",
-      marginTop: "20px",
-    }}
-  >
-    Product deleted successfully.
-  </p>
-)}
-  
+      {fetcher.data?.deleted && (
+        <p style={{ color: "red", marginTop: "20px" }}>
+          Product deleted successfully.
+        </p>
+      )}
     </s-page>
   );
 }
