@@ -27,7 +27,6 @@ export async function loader({ request }) {
     plan,
     limit,
     upgradeUrl,
-    supportEmail: process.env.SUPPORT_EMAIL || "",
   };
 }
 export async function action({ request }) {
@@ -287,14 +286,7 @@ export default function Products() {
           Product deleted successfully.
         </p>
       )}
-            {supportEmail && (
-        <p style={{ marginTop: "40px", color: "#666" }}>
-          Need help?{" "}
-          <a href={`mailto:${supportEmail}?subject=Designify%20support`}>
-            Contact support
-          </a>
-        </p>
-      )}
+        
     </s-page>
   );
 }
