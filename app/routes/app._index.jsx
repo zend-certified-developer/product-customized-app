@@ -1,6 +1,8 @@
+import { useEffect, useState } from "react";
 import { authenticate } from "../shopify.server";
 import "../dashboard.css";
 import { useLoaderData } from "react-router";
+import { useAppBridge } from "@shopify/app-bridge-react";
 
 import prisma from "../db.server";
 import { Link } from "react-router";
@@ -38,6 +40,40 @@ export const loader = async ({ request }) => {
 export default function Index() {
   const { totalProducts, appEnabled, shop, plan, limit, upgradeUrl } =
     useLoaderData();
+  const shopify = useAppBridge();
+
+  const [showReview, setShowReview] = useState(false);
+  const [showFeedback, setShowFeedback] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (totalProducts >= 3 && !localStorage.getItem("designify_review_done")) {
+        setShowReview(true);
+      }
+    } catch (e) {}
+  }, [totalProducts]);
+
+  const markDone = () => {
+    try {
+      localStorage.setItem("designify_review_done", "1");
+    } catch (e) {}
+  };
+
+  const handleLike = async () => {
+    setShowReview(false);
+    try {
+      const result = await shopify.reviews.request();
+      if (result?.success) markDone();
+    } catch (e) {
+      console.log("Review request failed", e);
+    }
+  };
+
+  const handleDislike = () => {
+    markDone();
+    setShowReview(false);
+    setShowFeedback(true);
+  };
 
   return (
     <div className="dashboard">
@@ -62,6 +98,33 @@ export default function Index() {
           )}
         </p>
       </div>
+
+      {showReview && (
+        <div
+          style={{
+            border: "1px solid #ddd",
+            padding: "16px",
+            borderRadius: "8px",
+            margin: "16px 0",
+            background: "#fff",
+          }}
+        >
+          <p style={{ marginBottom: "10px" }}>
+            Enjoying Designify? Your feedback helps other merchants.
+          </p>
+          <div style={{ display: "flex", gap: "10px" }}>
+            <button onClick={handleLike}>👍 Yes, I like it</button>
+            <button onClick={handleDislike}>👎 Not really</button>
+          </div>
+        </div>
+      )}
+
+      {showFeedback && (
+        <p style={{ margin: "16px 0" }}>
+          Sorry to hear that. Please tell us what went wrong using the
+          Contact support link below, and we'll fix it.
+        </p>
+      )}
 
       <div className="stats">
         <div className="card blue">
