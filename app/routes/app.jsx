@@ -7,10 +7,7 @@ export const loader = async ({ request }) => {
   await authenticate.admin(request);
 
   // eslint-disable-next-line no-undef
-  return {
-    apiKey: process.env.SHOPIFY_API_KEY || "",
-    supportEmail: process.env.SUPPORT_EMAIL || "",
-  };
+  return { apiKey: process.env.SHOPIFY_API_KEY || "" };
 };
 
 export default function App() {
@@ -35,20 +32,6 @@ export default function App() {
   </s-link>
 </s-app-nav>
       <Outlet />
-      {supportEmail && (
-        <p
-          style={{
-            textAlign: "center",
-            margin: "40px 0 20px",
-            color: "#666",
-          }}
-        >
-          Need help?{" "}
-          <a href={`mailto:${supportEmail}?subject=Designify%20support`}>
-            Contact support
-          </a>
-        </p>
-      )}
     </AppProvider>
   );
 }
