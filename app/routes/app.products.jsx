@@ -2,24 +2,12 @@ import { useState } from "react";
 import { useFetcher, useLoaderData } from "react-router";
 import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
+import { getProductLimit } from "../plan.server";
 import { useAppBridge } from "@shopify/app-bridge-react";
 import { useNavigate } from "react-router";
 import "../dashboard.css";
 
-// export async function loader({ request }) {
-//   await authenticate.admin(request);
 
-//  const products =
-//   await prisma.customizableProduct.findMany({
-//     orderBy: {
-//       createdAt: "desc",
-//     },
-//   });
-
-// return {
-//   products,
-// };
-// }
 export async function loader({ request }) {
   const { session } = await authenticate.admin(request);
 
@@ -31,7 +19,7 @@ export async function loader({ request }) {
   return { products };
 }
 export async function action({ request }) {
-  const { session } = await authenticate.admin(request);
+  const { session, admin } = await authenticate.admin(request);
   const shop = session.shop;
 
   const formData = await request.formData();
@@ -40,11 +28,35 @@ export async function action({ request }) {
   const settingsData = formData.get("settings");
   const deleteProductId = formData.get("deleteProductId");
 
-  if (productsData) {
+    // --- plan limit check ---
+
+    if (productsData) {
     const products = JSON.parse(productsData);
 
+    const existingRows = await prisma.customizableProduct.findMany({
+      where: { shop },
+      select: { productId: true },
+    });
+    const existingIds = new Set(existingRows.map((r) => r.productId));
+
+    const { plan, limit } = await getProductLimit(admin);
+    let slotsLeft = Math.max(limit - existingIds.size, 0);
+    let skipped = 0;
+    let added = 0;
+
     for (const product of products) {
-      
+      const isExisting = existingIds.has(product.id);
+
+      // naya product aur slot nahi bacha -> skip
+      if (!isExisting) {
+        if (slotsLeft <= 0) {
+          skipped++;
+          continue;
+        }
+        slotsLeft--;
+        added++;
+      }
+
       const existing = await prisma.customizableProduct.findUnique({
         where: { productId: product.id },
       });
@@ -52,7 +64,6 @@ export async function action({ request }) {
 
       await prisma.customizableProduct.upsert({
         where: { productId: product.id },
-
         update: {
           shop,
           title: product.title,
@@ -60,7 +71,6 @@ export async function action({ request }) {
           price: product.variants?.[0]?.price || "",
           variantData: JSON.stringify(product.variants),
         },
-
         create: {
           shop,
           productId: product.id,
@@ -71,7 +81,21 @@ export async function action({ request }) {
         },
       });
     }
+
+    if (skipped > 0) {
+      const storeHandle = shop.replace(".myshopify.com", "");
+      const appHandle = process.env.SHOPIFY_APP_HANDLE;
+      return {
+        limitReached: true,
+        limit,
+        plan,
+        added,
+        skipped,
+        upgradeUrl: `https://admin.shopify.com/store/${storeHandle}/charges/${appHandle}/pricing_plans`,
+      };
+    }
   }
+  
 
   if (settingsData) {
     const settings = JSON.parse(settingsData);
@@ -205,6 +229,28 @@ export default function Products() {
           </div>
         );
       })}
+
+      {fetcher.data?.limitReached && (
+        <div
+          style={{
+            border: "1px solid #e0b4b4",
+            background: "#fff6f6",
+            padding: "16px",
+            borderRadius: "8px",
+            marginTop: "20px",
+          }}
+        >
+          <p>
+            Your <b>{fetcher.data.plan}</b> plan allows up to{" "}
+            <b>{fetcher.data.limit}</b> customizable products.{" "}
+            {fetcher.data.added} added, {fetcher.data.skipped} not added
+            because the limit was reached. Please upgrade to add more.
+          </p>
+          <a href={fetcher.data.upgradeUrl} target="_top">
+            View plans and upgrade
+          </a>
+        </div>
+      )}
 
       {fetcher.data?.saved && (
         <p style={{ color: "green", marginTop: "20px" }}>
