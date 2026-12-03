@@ -9,14 +9,26 @@ import "../dashboard.css";
 
 
 export async function loader({ request }) {
-  const { session } = await authenticate.admin(request);
+  const { session, admin } = await authenticate.admin(request);
 
   const products = await prisma.customizableProduct.findMany({
     where: { shop: session.shop },
     orderBy: { createdAt: "desc" },
   });
 
-  return { products };
+  const { plan, limit } = await getProductLimit(admin);
+
+  const storeHandle = session.shop.replace(".myshopify.com", "");
+  const appHandle = process.env.SHOPIFY_APP_HANDLE;
+  const upgradeUrl = `https://admin.shopify.com/store/${storeHandle}/charges/${appHandle}/pricing_plans`;
+
+  return {
+    products,
+    plan,
+    limit,
+    upgradeUrl,
+    supportEmail: process.env.SUPPORT_EMAIL || "",
+  };
 }
 export async function action({ request }) {
   const { session, admin } = await authenticate.admin(request);
@@ -128,7 +140,7 @@ export default function Products() {
   const shopify = useAppBridge();
   const navigate = useNavigate();
 
-  const { products } = useLoaderData();
+  const { products, plan, limit, upgradeUrl, supportEmail } = useLoaderData();
 
   const openProductPicker = async () => {
     const picked = await shopify.resourcePicker({
@@ -170,6 +182,18 @@ export default function Products() {
         </div>
       )}
 
+      <p style={{ marginBottom: "16px" }}>
+        Plan: <b>{plan}</b> · <b>{products.length}</b> of <b>{limit}</b> products used
+        {products.length >= limit && (
+          <>
+            {" "}
+            ·{" "}
+            <a href={upgradeUrl} target="_top">
+              Upgrade for more
+            </a>
+          </>
+        )}
+      </p>
       <hr />
 
       {products.map((product) => {
@@ -261,6 +285,14 @@ export default function Products() {
       {fetcher.data?.deleted && (
         <p style={{ color: "red", marginTop: "20px" }}>
           Product deleted successfully.
+        </p>
+      )}
+            {supportEmail && (
+        <p style={{ marginTop: "40px", color: "#666" }}>
+          Need help?{" "}
+          <a href={`mailto:${supportEmail}?subject=Designify%20support`}>
+            Contact support
+          </a>
         </p>
       )}
     </s-page>
