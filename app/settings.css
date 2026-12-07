@@ -1,0 +1,48 @@
+.st-note { margin: 0 0 4px; color: #616a75; font-size: 14px; }
+
+.st-options { display: grid; gap: 10px; margin: 14px 0 16px; }
+.st-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid #e1e3e5;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.st-option:hover { background: #f9fafb; }
+.st-option input { margin: 0; }
+.st-option strong { display: block; font-size: 14px; }
+.st-option small { color: #616a75; font-size: 13px; }
+
+.st-tip {
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  background: #f2f4f7;
+  border: 1px solid #e1e3e5;
+  border-radius: 10px;
+  font-size: 14px;
+  color: #4b5563;
+}
+.st-code {
+  width: 100%;
+  margin: 14px 0 12px;
+  padding: 12px;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.5;
+  background: #f9fafb;
+  border: 1px solid #e1e3e5;
+  border-radius: 10px;
+  resize: vertical;
+}
+.st-pre {
+  display: block;
+  margin: 6px 0;
+  padding: 8px 10px;
+  background: #f6f7f8;
+  border-radius: 8px;
+  font-size: 13px;
+  overflow: auto;
+}
+.st-footer { text-align: center; color: #9aa1ab; font-size: 13px; margin-top: 24px; }
