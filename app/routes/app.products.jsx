@@ -6,7 +6,8 @@ import { getProductLimit } from "../plan.server";
 import { useAppBridge } from "@shopify/app-bridge-react";
 import { useNavigate } from "react-router";
 import "../dashboard.css";
-
+import "../home.css";
+import "../products.css";
 
 export async function loader({ request }) {
   const { session, admin } = await authenticate.admin(request);
@@ -139,7 +140,18 @@ export default function Products() {
   const shopify = useAppBridge();
   const navigate = useNavigate();
 
-  const { products, plan, limit, upgradeUrl, supportEmail } = useLoaderData();
+  const { products, plan, limit, upgradeUrl } = useLoaderData();
+
+  const submitting = fetcher.state === "submitting";
+
+  const percent =
+    limit > 0 ? Math.min(100, Math.round((products.length / limit) * 100)) : 0;
+  const barClass =
+    percent >= 100
+      ? "hm-bar-fill hm-bar-full"
+      : percent >= 80
+        ? "hm-bar-fill hm-bar-warn"
+        : "hm-bar-fill";
 
   const openProductPicker = async () => {
     const picked = await shopify.resourcePicker({
@@ -156,118 +168,54 @@ export default function Products() {
   };
 
   return (
-    <s-page heading="Products">
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          marginBottom: "20px",
-        }}
-      >
-        <h2>Manage Customizable Products</h2>
-
-        <s-button
-          onClick={openProductPicker}
-          loading={fetcher.state === "submitting"}
-        >
-          Select Products
-        </s-button>
+    <div className="hm">
+      <div className="hm-header">
+        <div>
+          <h1 className="hm-title">Products</h1>
+          <p className="hm-sub">
+            Choose which products your customers can customize.
+          </p>
+        </div>
+        <div className="hm-header-actions">
+          <button
+            className="hm-btn hm-btn-primary"
+            onClick={openProductPicker}
+            disabled={submitting}
+          >
+            {submitting ? "Saving..." : "Select products"}
+          </button>
+        </div>
       </div>
 
-      {products.length === 0 && (
-        <div className="empty-state">
-          <h2>📦 No Products Added</h2>
-          <p>Select products from Shopify to start customization.</p>
-        </div>
-      )}
-
-      <p style={{ marginBottom: "16px" }}>
-        Plan: <b>{plan}</b> · <b>{products.length}</b> of <b>{limit}</b> products used
-        {products.length >= limit && (
-          <>
-            {" "}
-            ·{" "}
-            <a href={upgradeUrl} target="_top">
-              Upgrade for more
+      <div className="hm-card pr-usage">
+        <div className="hm-plan-row">
+          <span>
+            <span className="hm-label" style={{ display: "inline" }}>
+              Plan:{" "}
+            </span>
+            <b style={{ textTransform: "capitalize" }}>{plan}</b>
+          </span>
+          {products.length >= limit && (
+            <a href={upgradeUrl} target="_top" className="hm-btn hm-btn-primary">
+              Upgrade plan
             </a>
-          </>
-        )}
-      </p>
-      <hr />
-
-      {products.map((product) => {
-        return (
-          <div
-            className="variant-card"
-            key={product.id}
-            style={{
-              border: "1px solid #ddd",
-              padding: "20px",
-              marginBottom: "20px",
-              borderRadius: "8px",
-            }}
-          >
-            <div className="product-header">
-              <img
-                src={product.image}
-                width="100"
-                style={{ borderRadius: "10px" }}
-              />
-
-              <div>
-                <h2>{product.title}</h2>
-                <p>₹{product.price}</p>
-              </div>
-            </div>
-
-            <div
-              style={{
-                display: "flex",
-                gap: "10px",
-                marginTop: "20px",
-              }}
-            >
-              <button
-                onClick={() =>
-                  navigate(
-                    `/app/product/${product.productId.split("/").pop()}`
-                  )
-                }
-              >
-                Edit
-              </button>
-
-              <s-button
-                tone="critical"
-                onClick={() =>
-                  fetcher.submit(
-                    { deleteProductId: product.productId },
-                    { method: "POST" }
-                  )
-                }
-              >
-                Delete Product
-              </s-button>
-            </div>
-          </div>
-        );
-      })}
+          )}
+        </div>
+        <div className="hm-bar">
+          <div className={barClass} style={{ width: `${percent}%` }} />
+        </div>
+        <p className="hm-usage">
+          {products.length} of {limit} customizable products used
+        </p>
+      </div>
 
       {fetcher.data?.limitReached && (
-        <div
-          style={{
-            border: "1px solid #e0b4b4",
-            background: "#fff6f6",
-            padding: "16px",
-            borderRadius: "8px",
-            marginTop: "20px",
-          }}
-        >
+        <div className="pr-alert pr-alert-warn">
           <p>
             Your <b>{fetcher.data.plan}</b> plan allows up to{" "}
             <b>{fetcher.data.limit}</b> customizable products.{" "}
             {fetcher.data.added} added, {fetcher.data.skipped} not added
-            because the limit was reached. Please upgrade to add more.
+            because the limit was reached.
           </p>
           <a href={fetcher.data.upgradeUrl} target="_top">
             View plans and upgrade
@@ -276,17 +224,75 @@ export default function Products() {
       )}
 
       {fetcher.data?.saved && (
-        <p style={{ color: "green", marginTop: "20px" }}>
-          Product saved successfully.
-        </p>
+        <div className="pr-alert pr-alert-ok">
+          <p>Product saved successfully.</p>
+        </div>
       )}
 
       {fetcher.data?.deleted && (
-        <p style={{ color: "red", marginTop: "20px" }}>
-          Product deleted successfully.
-        </p>
+        <div className="pr-alert pr-alert-info">
+          <p>Product removed.</p>
+        </div>
       )}
-        
-    </s-page>
+
+      {products.length === 0 ? (
+        <div className="hm-card pr-empty">
+          <h2>No products yet</h2>
+          <p>Select products from your store to start customization.</p>
+          <button
+            className="hm-btn hm-btn-primary"
+            onClick={openProductPicker}
+            disabled={submitting}
+          >
+            Select products
+          </button>
+        </div>
+      ) : (
+        <div className="hm-card pr-list">
+          <div className="pr-list-head">
+            Customizable products ({products.length})
+          </div>
+          {products.map((product) => (
+            <div className="pr-row" key={product.id}>
+              {product.image ? (
+                <img className="pr-img" src={product.image} alt={product.title} />
+              ) : (
+                <div className="pr-img" />
+              )}
+
+              <div className="pr-info">
+                <p className="pr-name">{product.title}</p>
+                <p className="pr-price">{product.price}</p>
+              </div>
+
+              <div className="pr-actions">
+                <button
+                  className="hm-btn"
+                  onClick={() =>
+                    navigate(
+                      `/app/product/${product.productId.split("/").pop()}`
+                    )
+                  }
+                >
+                  Edit
+                </button>
+                <button
+                  className="hm-btn hm-btn-danger"
+                  disabled={submitting}
+                  onClick={() =>
+                    fetcher.submit(
+                      { deleteProductId: product.productId },
+                      { method: "POST" }
+                    )
+                  }
+                >
+                  Remove
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
