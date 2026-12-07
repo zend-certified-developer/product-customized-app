@@ -9,6 +9,7 @@ import {
 import useImage from "use-image";
 import html2canvas from "html2canvas";
 import "../dashboard.css";
+import "../designer.css";
 
 function URLImage({
   item,
