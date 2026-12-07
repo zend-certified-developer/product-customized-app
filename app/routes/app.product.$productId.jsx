@@ -1,11 +1,12 @@
 import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
-import { Stage, Layer, Rect, Transformer  } from "react-konva";
-import { useLoaderData, useFetcher, redirect } from "react-router";
+import { Stage, Layer, Rect, Transformer } from "react-konva";
+import { useLoaderData, useFetcher, redirect, Link } from "react-router";
 import { useState, useEffect, useRef } from "react";
-import { useAppBridge } from "@shopify/app-bridge-react";
 import "../dashboard.css";
-
+import "../home.css";
+import "../products.css";
+import "../editor.css";
 export async function loader({ request, params }) {
   const { session } = await authenticate.admin(request);
   const shop = session.shop;
@@ -101,880 +102,511 @@ const result = await prisma.productColor.upsert({
   };
 }
 
+const SIDES = [
+  { key: "front", label: "Front" },
+  { key: "back", label: "Back" },
+  { key: "left", label: "Left" },
+  { key: "right", label: "Right" },
+];
+
 export default function ProductEdit() {
- const {
-  product,
-  productColors,
-  variants,
-} = useLoaderData();
-const [printAreaModal, setPrintAreaModal] = useState(false);
-const [uploadingSide, setUploadingSide] = useState("");
-
-const [editingSide, setEditingSide] = useState("front");
-
-const [selectedVariant, setSelectedVariant] = useState(null);
-
-const [printArea, setPrintArea] = useState({
-  x: 170,
-  y: 140,
-  width: 160,
-  height: 180,
-});
-const rectRef = useRef();
-
-const transformerRef = useRef();
+  const { product, productColors, variants } = useLoaderData();
   const fetcher = useFetcher();
-  const shopify = useAppBridge();
+
+  const [printAreaModal, setPrintAreaModal] = useState(false);
+  const [uploadingSide, setUploadingSide] = useState("");
+  const [editingSide, setEditingSide] = useState("front");
+  const [selectedVariant, setSelectedVariant] = useState(null);
+  const [areaSaved, setAreaSaved] = useState(false);
+  const [printArea, setPrintArea] = useState({
+    x: 170,
+    y: 140,
+    width: 160,
+    height: 180,
+  });
+  const rectRef = useRef();
+  const transformerRef = useRef();
+
+  const defaultsFor = (variant) => {
+    const base = {
+      productId: product.productId,
+      variantId: variant.id,
+      colorName: variant.title,
+      colorCode: "#000000",
+      frontEnabled: true,
+      backEnabled: true,
+      leftEnabled: false,
+      rightEnabled: false,
+    };
+    SIDES.forEach(({ key }) => {
+      base[`${key}Image`] = "";
+      base[`${key}X`] = 170;
+      base[`${key}Y`] = 140;
+      base[`${key}Width`] = 160;
+      base[`${key}Height`] = 180;
+    });
+    return base;
+  };
+
   const initialSettings = {};
-
-productColors.forEach((color) => {
-  initialSettings[color.variantId] = {
-    productId: color.productId,
-    variantId: color.variantId,
-    colorName: color.colorName,
-    colorCode: color.colorCode,
-
-    frontEnabled: color.frontEnabled,
-    backEnabled: color.backEnabled,
-    leftEnabled: color.leftEnabled,
-    rightEnabled: color.rightEnabled,
-
-    frontImage: color.frontImage || "",
-    backImage: color.backImage || "",
-    leftImage: color.leftImage || "",
-    rightImage: color.rightImage || "",
-
-    frontX: color.frontX,
-    frontY: color.frontY,
-    frontWidth: color.frontWidth,
-    frontHeight: color.frontHeight,
-
-    backX: color.backX,
-    backY: color.backY,
-    backWidth: color.backWidth,
-    backHeight: color.backHeight,
-
-    leftX: color.leftX,
-    leftY: color.leftY,
-    leftWidth: color.leftWidth,
-    leftHeight: color.leftHeight,
-
-    rightX: color.rightX,
-    rightY: color.rightY,
-    rightWidth: color.rightWidth,
-    rightHeight: color.rightHeight,
-  };
-});
-console.log("INITIAL SETTINGS");
-console.log(JSON.stringify(initialSettings, null, 2));
-const modalImage =
-  editingSide === "front"
-    ? selectedVariant?.color?.frontImage
-    : editingSide === "back"
-    ? selectedVariant?.color?.backImage
-    : editingSide === "left"
-    ? selectedVariant?.color?.leftImage
-    : selectedVariant?.color?.rightImage;
-
-    const changeSide = (side) => {
-  setEditingSide(side);
-
-  const color = selectedVariant?.color;
-
-  if (!color) return;
-
-  setPrintArea({
-    x: color[`${side}X`] ?? 170,
-    y: color[`${side}Y`] ?? 140,
-    width: color[`${side}Width`] ?? 160,
-    height: color[`${side}Height`] ?? 180,
+  productColors.forEach((color) => {
+    const entry = {
+      productId: color.productId,
+      variantId: color.variantId,
+      colorName: color.colorName,
+      colorCode: color.colorCode,
+    };
+    SIDES.forEach(({ key }) => {
+      entry[`${key}Enabled`] = color[`${key}Enabled`];
+      entry[`${key}Image`] = color[`${key}Image`] || "";
+      entry[`${key}X`] = color[`${key}X`];
+      entry[`${key}Y`] = color[`${key}Y`];
+      entry[`${key}Width`] = color[`${key}Width`];
+      entry[`${key}Height`] = color[`${key}Height`];
+    });
+    initialSettings[color.variantId] = entry;
   });
-};
-const uploadImage = async (side, variant, product) => {
-  const input = document.createElement("input");
-  input.type = "file";
-  input.accept = "image/*";
 
-  input.onchange = async () => {
-    const file = input.files?.[0];
-    if (!file) return;
+  const [variantSettings, setVariantSettings] = useState(initialSettings);
 
-    setUploadingSide(`${variant}-${side}`);
+  useEffect(() => {
+    setVariantSettings(initialSettings);
+  }, [productColors]);
 
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("upload_preset", "designer");
+  useEffect(() => {
+    if (!printAreaModal) return;
 
-    const response = await fetch(
-      "https://api.cloudinary.com/v1_1/fuyksn9p/image/upload",
-      {
-        method: "POST",
-        body: formData,
+    const timer = setTimeout(() => {
+      if (rectRef.current && transformerRef.current) {
+        transformerRef.current.nodes([rectRef.current]);
+        transformerRef.current.getLayer().batchDraw();
       }
-    );
+    }, 100);
 
-    const data = await response.json();
-console.log("Cloudinary Response:", data);
+    return () => clearTimeout(timer);
+  }, [printAreaModal]);
 
-if (!data.secure_url) {
-  alert("Image upload failed");
-  return;
-}
-    if (!data.secure_url) {
-        setUploadingSide("");
-      alert("Image upload failed");
-      return;
-    }
-
-  setVariantSettings((prev) => ({
-  ...prev,
-  [variant.id]: {
-    productId: prev[variant.id]?.productId ?? product.productId,
-    variantId: prev[variant.id]?.variantId ?? variant.id,
-    colorName: prev[variant.id]?.colorName ?? variant.title,
-    colorCode: prev[variant.id]?.colorCode ?? "#000000",
-
-    frontEnabled: prev[variant.id]?.frontEnabled ?? true,
-    backEnabled: prev[variant.id]?.backEnabled ?? true,
-    leftEnabled: prev[variant.id]?.leftEnabled ?? false,
-    rightEnabled: prev[variant.id]?.rightEnabled ?? false,
-
-    frontImage: prev[variant.id]?.frontImage ?? "",
-    backImage: prev[variant.id]?.backImage ?? "",
-    leftImage: prev[variant.id]?.leftImage ?? "",
-    rightImage: prev[variant.id]?.rightImage ?? "",
-
-    frontX: prev[variant.id]?.frontX ?? 170,
-    frontY: prev[variant.id]?.frontY ?? 140,
-    frontWidth: prev[variant.id]?.frontWidth ?? 160,
-    frontHeight: prev[variant.id]?.frontHeight ?? 180,
-
-    backX: prev[variant.id]?.backX ?? 170,
-    backY: prev[variant.id]?.backY ?? 140,
-    backWidth: prev[variant.id]?.backWidth ?? 160,
-    backHeight: prev[variant.id]?.backHeight ?? 180,
-
-    leftX: prev[variant.id]?.leftX ?? 170,
-    leftY: prev[variant.id]?.leftY ?? 140,
-    leftWidth: prev[variant.id]?.leftWidth ?? 160,
-    leftHeight: prev[variant.id]?.leftHeight ?? 180,
-
-    rightX: prev[variant.id]?.rightX ?? 170,
-    rightY: prev[variant.id]?.rightY ?? 140,
-    rightWidth: prev[variant.id]?.rightWidth ?? 160,
-    rightHeight: prev[variant.id]?.rightHeight ?? 180,
-
-    [`${side}Image`]: data.secure_url,
-  },
-}));  setUploadingSide("");
-  };
-
-  input.click();
-};
-useEffect(() => {
-  if (!printAreaModal) return;
-
-  const timer = setTimeout(() => {
-    if (rectRef.current && transformerRef.current) {
-      transformerRef.current.nodes([rectRef.current]);
-      transformerRef.current.getLayer().batchDraw();
-    }
-  }, 100);
-
-  return () => clearTimeout(timer);
-}, [printAreaModal]);
-const [variantSettings, setVariantSettings] =
-  useState(initialSettings);
-useEffect(() => {
-  console.log("VARIANT SETTINGS UPDATED");
-  console.log(variantSettings);
-}, [variantSettings]);
-useEffect(() => {
-  setVariantSettings(initialSettings);
-}, [productColors]);
-
-  return (
-    <div style={{ padding: 30 }}>
-      <h1>{product.title}</h1>
-      <div
-  style={{
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: "20px",
-  }}
->
-  <button onClick={() => window.history.back()}>
-    ← Back
-  </button>
-
-  <s-button
-    loading={fetcher.state === "submitting"}
-    onClick={() =>
-      fetcher.submit(
-        {
-          colorData: JSON.stringify(
-            Object.values(variantSettings)
-          ),
-        },
-        {
-          method: "POST",
-        }
-      )
-    }
-  >
-    Save Changes
-  </s-button>
-</div>
-      <h4>
-  Colors ({variants.length})
-</h4>
-
-      {variants.map((variant) => {
- const data =
-  variantSettings[variant.id] || {
-    productId: product.productId,
-    variantId: variant.id,
-    colorName: variant.title,
-    colorCode: "#000000",
-    frontEnabled: true,
-    backEnabled: true,
-    leftEnabled: false,
-    rightEnabled: false,
-    frontImage: "",
-    backImage: "",
-    leftImage: "",
-    rightImage: "",
-    frontX: 170,
-frontY: 140,
-frontWidth: 160,
-frontHeight: 180,
-
-backX: 170,
-backY: 140,
-backWidth: 160,
-backHeight: 180,
-
-leftX: 170,
-leftY: 140,
-leftWidth: 160,
-leftHeight: 180,
-
-rightX: 170,
-rightY: 140,
-rightWidth: 160,
-rightHeight: 180,
-  };
-  return (
-    <div className="product-card"
-      key={variant.id}
-      style={{
-        border: "1px solid #ddd",
-        padding: "15px",
-        marginBottom: "15px",
-      }}
-    >
-      <h5>
-  🎨 {variant.title}
-</h5>
-<div
-  style={{
-    display: "flex",
-    gap: "10px",
-    margin: "10px 0",
-  }}
->
- 
-  <button
-  onClick={() => {
-const colorData = variantSettings[variant.id];
-console.log(
-  "OPENING",
-  JSON.stringify(colorData, null, 2)
-);
-setSelectedVariant({
-  product,
-  variant,
-  color: colorData,
-});
-
-const side =
-  colorData?.frontEnabled
-    ? "front"
-    : colorData?.backEnabled
-    ? "back"
-    : colorData?.leftEnabled
-    ? "left"
-    : "right";
-
-setEditingSide(side);
-
-if (colorData) {
-  setPrintArea({
-    x: colorData[`${side}X`],
-    y: colorData[`${side}Y`],
-    width: colorData[`${side}Width`],
-    height: colorData[`${side}Height`],
-  });
-}
-  setPrintAreaModal(true);
-}}
->
-  Edit Print Area
-</button>
-</div>
- <label
-  style={{
-    display: "block",
-    marginBottom: "5px",
-    fontWeight: "600",
-  }}
->
-  Color
-</label>
-<input
-  type="color"
-  value={data.colorCode}
-  onChange={(e) =>
+  const updateVariant = (variant, patch) => {
     setVariantSettings((prev) => ({
-  ...prev,
-  [variant.id]: {
-    ...prev[variant.id],
-    productId: product.productId,
-    variantId: variant.id,
-    colorName: variant.title,
-    colorCode: e.target.value,
-  },
-}))
-  }
-/> 
-
-<br />
-<div className="side-grid">
-      <label>
-  <input
-    type="checkbox"
-    checked={data.frontEnabled}
-    onChange={(e) =>
-      setVariantSettings((prev) => ({
-        ...prev,
-        [variant.id]: {
-          ...data,
-          productId: product.productId,
-          variantId: variant.id,
-          colorName: variant.title,
-          frontEnabled: e.target.checked,
-        },
-      }))
-    }
-  />
-  Front
-</label>
-
-{!data.frontImage ? (
-  <button
-   disabled={uploadingSide === `${variant.id}-front`}
-    onClick={() => uploadImage("front", variant, product)}
-  >
-   {uploadingSide === `${variant.id}-front`
-    ? "Uploading..."
-    : "Select Front Image"}
-  </button>
-) : (
-  <div style={{ marginTop: "10px" }}>
-    <img
-      src={data.frontImage}
-      width={100}
-      style={{
-        borderRadius: "6px",
-        border: "1px solid #ddd",
-      }}
-    />
-
-    <div
-      style={{
-        display: "flex",
-        gap: "10px",
-        marginTop: "10px",
-      }}
-    >
-      <button
-       disabled={uploadingSide === `${variant.id}-front`}
-        onClick={() =>
-          uploadImage("front", variant, product)
-        }
-      >
-         {uploadingSide === `${variant.id}-front`
-    ? "Uploading..."
-    : "Replace"}
-      </button>
-
-      <button
-        onClick={() =>
-          setVariantSettings((prev) => ({
-            ...prev,
-            [variant.id]: {
-              ...prev[variant.id],
-              frontImage: "",
-            },
-          }))
-        }
-      >
-        Remove
-      </button>
-    </div>
-  </div>
-)}
-
-<br /><br />
-    <label>
-  <input
-    type="checkbox"
-    checked={data.backEnabled}
-    onChange={(e) =>
-      setVariantSettings((prev) => ({
-        ...prev,
-        [variant.id]: {
-          ...data,
-          productId: product.productId,
-          variantId: variant.id,
-          colorName: variant.title,
-          backEnabled: e.target.checked,
-        },
-      }))
-    }
-  />
-  Back
-</label>
-
-
-{!data.backImage ? (
-  <button
-    disabled={uploadingSide === `${variant.id}-back`}
-    onClick={() => uploadImage("back", variant, product)}
-  >
-    {uploadingSide === `${variant.id}-back`
-      ? "Uploading..."
-      : "Select Back Image"}
-  </button>
-) : (
-  <div style={{ marginTop: "10px" }}>
-    <img
-      src={data.backImage}
-      width={100}
-      style={{
-        borderRadius: "6px",
-        border: "1px solid #ddd",
-      }}
-    />
-
-    <div
-      style={{
-        display: "flex",
-        gap: "10px",
-        marginTop: "10px",
-      }}
-    >
-      <button
-        disabled={uploadingSide === `${variant.id}-back`}
-        onClick={() =>
-          uploadImage("back", variant, product)
-        }
-      >
-        {uploadingSide === `${variant.id}-back`
-          ? "Uploading..."
-          : "Replace"}
-      </button>
-
-      <button
-        onClick={() =>
-          setVariantSettings((prev) => ({
-            ...prev,
-            [variant.id]: {
-              ...prev[variant.id],
-              backImage: "",
-            },
-          }))
-        }
-      >
-        Remove
-      </button>
-    </div>
-  </div>
-)}
-<br /><br />
-    <label>
-  <input
-    type="checkbox"
-    checked={data.leftEnabled}
-    onChange={(e) =>
-      setVariantSettings((prev) => ({
-        ...prev,
-        [variant.id]: {
-          ...data,
-          productId: product.productId,
-          variantId: variant.id,
-          colorName: variant.title,
-          leftEnabled: e.target.checked,
-        },
-      }))
-    }
-  />
-  Left
-</label>
-
-
-{!data.leftImage ? (
-  <button
-    disabled={uploadingSide === `${variant.id}-left`}
-    onClick={() => uploadImage("left", variant, product)}
-  >
-    {uploadingSide === `${variant.id}-left`
-      ? "Uploading..."
-      : "Select Left Image"}
-  </button>
-) : (
-  <div style={{ marginTop: "10px" }}>
-    <img
-      src={data.leftImage}
-      width={100}
-      style={{
-        borderRadius: "6px",
-        border: "1px solid #ddd",
-      }}
-    />
-
-    <div
-      style={{
-        display: "flex",
-        gap: "10px",
-        marginTop: "10px",
-      }}
-    >
-      <button
-        disabled={uploadingSide === `${variant.id}-left`}
-        onClick={() =>
-          uploadImage("left", variant, product)
-        }
-      >
-        {uploadingSide === `${variant.id}-left`
-          ? "Uploading..."
-          : "Replace"}
-      </button>
-
-      <button
-        onClick={() =>
-          setVariantSettings((prev) => ({
-            ...prev,
-            [variant.id]: {
-              ...prev[variant.id],
-              leftImage: "",
-            },
-          }))
-        }
-      >
-        Remove
-      </button>
-    </div>
-  </div>
-)}
-<br /><br />
-      <label>
-  <input
-    type="checkbox"
-    checked={data.rightEnabled}
-    onChange={(e) =>
-      setVariantSettings((prev) => ({
-        ...prev,
-        [variant.id]: {
-          ...data,
-          productId: product.productId,
-          variantId: variant.id,
-          colorName: variant.title,
-          rightEnabled: e.target.checked,
-        },
-      }))
-    }
-  />
-  Right
-</label>
-
-{!data.rightImage ? (
-  <button
-    disabled={uploadingSide === `${variant.id}-right`}
-    onClick={() => uploadImage("right", variant, product)}
-  >
-    {uploadingSide === `${variant.id}-right`
-      ? "Uploading..."
-      : "Select Right Image"}
-  </button>
-) : (
-  <div style={{ marginTop: "10px" }}>
-    <img
-      src={data.rightImage}
-      width={100}
-      style={{
-        borderRadius: "6px",
-        border: "1px solid #ddd",
-      }}
-    />
-
-    <div
-      style={{
-        display: "flex",
-        gap: "10px",
-        marginTop: "10px",
-      }}
-    >
-      <button
-        disabled={uploadingSide === `${variant.id}-right`}
-        onClick={() =>
-          uploadImage("right", variant, product)
-        }
-      >
-        {uploadingSide === `${variant.id}-right`
-          ? "Uploading..."
-          : "Replace"}
-      </button>
-
-      <button
-        onClick={() =>
-          setVariantSettings((prev) => ({
-            ...prev,
-            [variant.id]: {
-              ...prev[variant.id],
-              rightImage: "",
-            },
-          }))
-        }
-      >
-        Remove
-      </button>
-    </div>
-  </div>
-)}
-</div>
-    </div>
-  );
-})}
- {printAreaModal && (
-  <div
-    style={{
-      position: "fixed",
-      inset: 0,
-      background: "rgba(0,0,0,.5)",
-      display: "flex",
-      justifyContent: "center",
-      alignItems: "center",
-      zIndex: 9999,
-    }}
-  >
-    <div
-      style={{
-  width: "900px",
-  background: "#fff",
-  borderRadius: "12px",
-  padding: "30px",
-  maxHeight: "90vh",
-  overflowY: "auto",
-}}
-    >
-     <h2>Edit Print Area</h2>
-
-<p>
-  <strong>{selectedVariant?.variant.title}</strong>
-</p>
-<div
-  style={{
-    display: "flex",
-    gap: "10px",
-    marginBottom: "20px",
-  }}
->
-
-  {selectedVariant?.color?.frontEnabled && (
-    <button onClick={() => changeSide("front")}>
-      Front
-    </button>
-  )}
-
-  {selectedVariant?.color?.backEnabled && (
-    <button onClick={() => changeSide("back")}>
-      Back
-    </button>
-  )}
-
-  {selectedVariant?.color?.leftEnabled && (
-    <button onClick={() => changeSide("left")}>
-      Left
-    </button>
-  )}
-
-  {selectedVariant?.color?.rightEnabled && (
-    <button onClick={() => changeSide("right")}>
-      Right
-    </button>
-  )}
-
-</div>
-
-<div
-  style={{
-    display: "flex",
-    justifyContent: "center",
-    marginTop: "20px",
-    marginBottom: "20px",
-  }}
->
-  <div
-    style={{
-      position: "relative",
-      width: "450px",
-    }}
-  >
-<img
-  src={modalImage || selectedVariant?.product.image}
-  style={{
-    width: "100%",
-    maxHeight: "550px",
-    objectFit: "contain",
-    display: "block",
-  }}
-  
-/>
-<Stage
-  width={450}
-  height={550}
-  style={{
-    position: "absolute",
-    left: 0,
-    top: 0,
-  }}
->
-  <Layer>
-   <Rect
-  ref={rectRef}
-  x={printArea.x}
-  y={printArea.y}
-  width={printArea.width}
-  height={printArea.height}
-  stroke="orange"
-  dash={[8, 4]}
-  draggable
-  onDragEnd={(e) => {
-    setPrintArea((prev) => ({
       ...prev,
-      x: e.target.x(),
-      y: e.target.y(),
+      [variant.id]: {
+        ...(prev[variant.id] ?? defaultsFor(variant)),
+        productId: product.productId,
+        variantId: variant.id,
+        colorName: variant.title,
+        ...patch,
+      },
     }));
-  }}
-  onTransformEnd={() => {
-  const node = rectRef.current;
+  };
 
-  const width = node.width() * node.scaleX();
-  const height = node.height() * node.scaleY();
+  const uploadImage = (side, variant) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/*";
 
-  node.scaleX(1);
-  node.scaleY(1);
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
 
-  setPrintArea({
-    x: node.x(),
-    y: node.y(),
-    width,
-    height,
-  });
-}}
-/>
+      setUploadingSide(`${variant.id}-${side}`);
 
-<Transformer
-  ref={transformerRef}
-/>
-  </Layer>
-</Stage>
-  </div>
-</div>
+      try {
+        const formData = new FormData();
+        formData.append("file", file);
+        formData.append("upload_preset", "designer");
 
-<div
-  style={{
-    display: "flex",
-    justifyContent: "flex-end",
-    gap: "10px",
-  }}
->
-<button
-  onClick={() => {
+        const response = await fetch(
+          "https://api.cloudinary.com/v1_1/fuyksn9p/image/upload",
+          {
+            method: "POST",
+            body: formData,
+          }
+        );
+
+        const data = await response.json();
+
+        if (!data.secure_url) {
+          alert("Image upload failed");
+          return;
+        }
+
+        updateVariant(variant, { [`${side}Image`]: data.secure_url });
+      } catch (e) {
+        alert("Image upload failed");
+      } finally {
+        setUploadingSide("");
+      }
+    };
+
+    input.click();
+  };
+
+  const openPrintArea = (variant) => {
+    const colorData = variantSettings[variant.id] ?? defaultsFor(variant);
+
+    setSelectedVariant({
+      product,
+      variant,
+      color: colorData,
+    });
+
+    const side = colorData.frontEnabled
+      ? "front"
+      : colorData.backEnabled
+        ? "back"
+        : colorData.leftEnabled
+          ? "left"
+          : "right";
+
+    setEditingSide(side);
+    setPrintArea({
+      x: colorData[`${side}X`],
+      y: colorData[`${side}Y`],
+      width: colorData[`${side}Width`],
+      height: colorData[`${side}Height`],
+    });
+    setAreaSaved(false);
+    setPrintAreaModal(true);
+  };
+
+  const changeSide = (side) => {
+    setEditingSide(side);
+    setAreaSaved(false);
+
+    const color = selectedVariant?.color;
+    if (!color) return;
+
+    setPrintArea({
+      x: color[`${side}X`] ?? 170,
+      y: color[`${side}Y`] ?? 140,
+      width: color[`${side}Width`] ?? 160,
+      height: color[`${side}Height`] ?? 180,
+    });
+  };
+
+  const savePrintArea = () => {
+    const variant = selectedVariant.variant;
+
     setVariantSettings((prev) => ({
       ...prev,
-      [selectedVariant.variant.id]: {
-        ...prev[selectedVariant.variant.id],
-
+      [variant.id]: {
+        ...(prev[variant.id] ?? defaultsFor(variant)),
         [`${editingSide}X`]: printArea.x,
         [`${editingSide}Y`]: printArea.y,
         [`${editingSide}Width`]: printArea.width,
         [`${editingSide}Height`]: printArea.height,
       },
     }));
+
     setSelectedVariant((prev) => ({
-  ...prev,
-  color: {
-    ...prev.color,
-
-    [`${editingSide}X`]: printArea.x,
-    [`${editingSide}Y`]: printArea.y,
-    [`${editingSide}Width`]: printArea.width,
-    [`${editingSide}Height`]: printArea.height,
-  },
-}));
-  }}
->
-  Save Print Area
-</button>
-  <button
-    onClick={() => setPrintAreaModal(false)}
-  >
-    Close
-  </button>
-</div>
-    </div>
-  </div>
-)}
-<br />
-
-<s-button
-  loading={fetcher.state === "submitting"}
-  onClick={() => {
-
-   console.log("FULL STATE");
-console.log(variantSettings);
-
-console.log("ENTRIES");
-console.log(Object.entries(variantSettings));
-    fetcher.submit(
-      {
-        colorData: JSON.stringify(
-          Object.values(variantSettings)
-        ),
+      ...prev,
+      color: {
+        ...prev.color,
+        [`${editingSide}X`]: printArea.x,
+        [`${editingSide}Y`]: printArea.y,
+        [`${editingSide}Width`]: printArea.width,
+        [`${editingSide}Height`]: printArea.height,
       },
-      {
-        method: "POST",
-      }
+    }));
+
+    setAreaSaved(true);
+    setTimeout(() => setAreaSaved(false), 2000);
+  };
+
+  const saveAll = () => {
+    fetcher.submit(
+      { colorData: JSON.stringify(Object.values(variantSettings)) },
+      { method: "POST" }
     );
+  };
 
-  }}
->
-  Save All Changes
-</s-button>
+  const saving = fetcher.state === "submitting";
 
-{fetcher.data?.saved && (
-  <p
-    style={{
-      color: "green",
-      marginTop: "20px",
-    }}
-  >
-    Changes saved successfully.
-  </p>
-)}
+  const modalImage = selectedVariant?.color?.[`${editingSide}Image`];
+
+  return (
+    <div className="hm">
+      <div className="hm-header">
+        <div>
+          <Link to="/app/products" className="hm-link">
+            ← Back to products
+          </Link>
+          <h1 className="hm-title" style={{ marginTop: "8px" }}>
+            {product.title}
+          </h1>
+          <p className="hm-sub">
+            Set colors, images and print areas for each color. Click "Save
+            changes" when you're done.
+          </p>
+        </div>
+      </div>
+
+      {fetcher.data?.saved && (
+        <div className="pr-alert pr-alert-ok">
+          <p>Changes saved successfully.</p>
+        </div>
+      )}
+
+      <p className="pe-hint">Colors ({variants.length})</p>
+
+      {variants.map((variant) => {
+        const data = variantSettings[variant.id] || defaultsFor(variant);
+
+        return (
+          <div className="hm-card pe-variant" key={variant.id}>
+            <div className="pe-variant-head">
+              <div className="pe-variant-title">
+                <span
+                  className="pe-swatch"
+                  style={{ background: data.colorCode }}
+                />
+                <h2>{variant.title}</h2>
+              </div>
+
+              <div className="pe-variant-tools">
+                <label className="pe-color">
+                  <span>Color</span>
+                  <input
+                    type="color"
+                    value={data.colorCode}
+                    onChange={(e) =>
+                      updateVariant(variant, { colorCode: e.target.value })
+                    }
+                  />
+                </label>
+                <button
+                  className="hm-btn"
+                  onClick={() => openPrintArea(variant)}
+                >
+                  Edit print area
+                </button>
+              </div>
+            </div>
+
+            <div className="pe-sides">
+              {SIDES.map(({ key, label }) => {
+                const enabled = data[`${key}Enabled`];
+                const image = data[`${key}Image`];
+                const busy = uploadingSide === `${variant.id}-${key}`;
+
+                return (
+                  <div className="pe-side" key={key}>
+                    <label className="pe-side-head">
+                      <input
+                        type="checkbox"
+                        checked={!!enabled}
+                        onChange={(e) =>
+                          updateVariant(variant, {
+                            [`${key}Enabled`]: e.target.checked,
+                          })
+                        }
+                      />
+                      <span>{label}</span>
+                    </label>
+
+                    {image ? (
+                      <img
+                        className="pe-thumb"
+                        src={image}
+                        alt={`${label} image`}
+                      />
+                    ) : (
+                      <div className="pe-thumb pe-thumb-empty">No image</div>
+                    )}
+
+                    <div className="pe-side-actions">
+                      <button
+                        className="hm-btn"
+                        disabled={busy}
+                        onClick={() => uploadImage(key, variant)}
+                      >
+                        {busy
+                          ? "Uploading..."
+                          : image
+                            ? "Replace"
+                            : "Upload image"}
+                      </button>
+                      {image && (
+                        <button
+                          className="hm-btn hm-btn-danger"
+                          onClick={() =>
+                            updateVariant(variant, { [`${key}Image`]: "" })
+                          }
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+
+      <div className="pe-savebar">
+        <span className="pe-savemsg">
+          Image and print area changes are saved only after you click Save.
+        </span>
+        <button
+          className="hm-btn hm-btn-primary"
+          disabled={saving}
+          onClick={saveAll}
+        >
+          {saving ? "Saving..." : "Save changes"}
+        </button>
+      </div>
+
+      {printAreaModal && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(0,0,0,.5)",
+            display: "flex",
+            justifyContent: "center",
+            alignItems: "center",
+            zIndex: 9999,
+          }}
+        >
+          <div
+            style={{
+              width: "900px",
+              maxWidth: "95vw",
+              background: "#fff",
+              borderRadius: "12px",
+              padding: "30px",
+              maxHeight: "90vh",
+              overflowY: "auto",
+            }}
+          >
+            <h2 style={{ margin: "0 0 4px" }}>Edit print area</h2>
+            <p className="pe-hint">
+              {selectedVariant?.variant.title} · Drag and resize the dashed box
+              to set where the design goes. Then click "Save changes" on the
+              page.
+            </p>
+
+            <div
+              style={{
+                display: "flex",
+                gap: "10px",
+                marginBottom: "20px",
+                flexWrap: "wrap",
+              }}
+            >
+              {SIDES.map(({ key, label }) =>
+                selectedVariant?.color?.[`${key}Enabled`] ? (
+                  <button
+                    key={key}
+                    className={
+                      editingSide === key
+                        ? "hm-btn hm-btn-primary"
+                        : "hm-btn"
+                    }
+                    onClick={() => changeSide(key)}
+                  >
+                    {label}
+                  </button>
+                ) : null
+              )}
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "center",
+                marginTop: "20px",
+                marginBottom: "20px",
+              }}
+            >
+              <div style={{ position: "relative", width: "450px" }}>
+                <img
+                  src={modalImage || selectedVariant?.product.image}
+                  style={{
+                    width: "100%",
+                    maxHeight: "550px",
+                    objectFit: "contain",
+                    display: "block",
+                  }}
+                />
+                <Stage
+                  width={450}
+                  height={550}
+                  style={{
+                    position: "absolute",
+                    left: 0,
+                    top: 0,
+                  }}
+                >
+                  <Layer>
+                    <Rect
+                      ref={rectRef}
+                      x={printArea.x}
+                      y={printArea.y}
+                      width={printArea.width}
+                      height={printArea.height}
+                      stroke="orange"
+                      dash={[8, 4]}
+                      draggable
+                      onDragEnd={(e) => {
+                        setPrintArea((prev) => ({
+                          ...prev,
+                          x: e.target.x(),
+                          y: e.target.y(),
+                        }));
+                      }}
+                      onTransformEnd={() => {
+                        const node = rectRef.current;
+
+                        const width = node.width() * node.scaleX();
+                        const height = node.height() * node.scaleY();
+
+                        node.scaleX(1);
+                        node.scaleY(1);
+
+                        setPrintArea({
+                          x: node.x(),
+                          y: node.y(),
+                          width,
+                          height,
+                        });
+                      }}
+                    />
+
+                    <Transformer ref={transformerRef} />
+                  </Layer>
+                </Stage>
+              </div>
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "flex-end",
+                alignItems: "center",
+                gap: "10px",
+              }}
+            >
+              {areaSaved && (
+                <span style={{ color: "#067647", fontSize: "14px" }}>
+                  Print area saved
+                </span>
+              )}
+              <button className="hm-btn hm-btn-primary" onClick={savePrintArea}>
+                Save print area
+              </button>
+              <button
+                className="hm-btn"
+                onClick={() => setPrintAreaModal(false)}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

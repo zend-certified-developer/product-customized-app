@@ -1,0 +1,88 @@
+.pe-hint { font-size: 14px; color: #616a75; margin: 0 0 12px; }
+
+.pe-variant { padding: 0; overflow: hidden; }
+.pe-variant-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 16px 20px;
+  border-bottom: 1px solid #eceff3;
+}
+.pe-variant-title { display: flex; align-items: center; gap: 12px; }
+.pe-variant-title h2 { margin: 0; font-size: 16px; }
+.pe-swatch {
+  display: inline-block;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+}
+.pe-variant-tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.pe-color { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #4b5563; }
+.pe-color input[type="color"] {
+  width: 36px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid #d5d9de;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.pe-sides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 14px;
+  padding: 20px;
+}
+.pe-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid #e1e3e5;
+  border-radius: 12px;
+}
+.pe-side-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pe-thumb {
+  width: 100%;
+  height: 130px;
+  object-fit: contain;
+  background: #f6f7f8;
+  border: 1px solid #e1e3e5;
+  border-radius: 10px;
+}
+.pe-thumb-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-style: dashed;
+  color: #9aa1ab;
+  font-size: 13px;
+}
+.pe-side-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.pe-side-actions .hm-btn { padding: 7px 12px; font-size: 13px; }
+
+.pe-savebar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 20px;
+  margin-top: 8px;
+  background: #fff;
+  border: 1px solid #e1e3e5;
+  border-radius: 14px;
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.06);
+}
+.pe-savemsg { font-size: 14px; color: #616a75; }
