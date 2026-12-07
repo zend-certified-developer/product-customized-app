@@ -458,29 +458,41 @@ if (!productData) {
     <div className="tool-card">
   <h3>Views</h3>
   <div className="view-buttons">
-      {selectedColor?.frontEnabled && (
-  <button onClick={() => setView("front")}>
-    Front
-  </button>
-)}
+          {selectedColor?.frontEnabled && (
+            <button
+              className={view === "front" ? "active" : ""}
+              onClick={() => setView("front")}
+            >
+              Front
+            </button>
+          )}
 
-{selectedColor?.backEnabled && (
-  <button onClick={() => setView("back")}>
-    Back
-  </button>
-)}
+          {selectedColor?.backEnabled && (
+            <button
+              className={view === "back" ? "active" : ""}
+              onClick={() => setView("back")}
+            >
+              Back
+            </button>
+          )}
 
-{selectedColor?.leftEnabled && (
-  <button onClick={() => setView("left")}>
-    Left Sleeve
-  </button>
-)}
+          {selectedColor?.leftEnabled && (
+            <button
+              className={view === "left" ? "active" : ""}
+              onClick={() => setView("left")}
+            >
+              Left Sleeve
+            </button>
+          )}
 
-{selectedColor?.rightEnabled && (
-  <button onClick={() => setView("right")}>
-    Right Sleeve
-  </button>
-)}
+          {selectedColor?.rightEnabled && (
+            <button
+              className={view === "right" ? "active" : ""}
+              onClick={() => setView("right")}
+            >
+              Right Sleeve
+            </button>
+          )}
 </div>
         </div>
 
@@ -882,17 +894,11 @@ onTransformEnd={(data) => {
     flexWrap: "wrap",
   }}
 >
-  {["S", "M", "L", "XL"].map((size) => (
+    {["S", "M", "L", "XL"].map((size) => (
     <button
       key={size}
+      className={selectedSize === size ? "size-btn active" : "size-btn"}
       onClick={() => setSelectedSize(size)}
-      style={{
-        padding: "8px 12px",
-        border:
-          selectedSize === size
-            ? "2px solid black"
-            : "1px solid #ccc",
-      }}
     >
       {size}
     </button>
@@ -903,13 +909,7 @@ onTransformEnd={(data) => {
 
 <h3>Quantity</h3>
 
-<div
-  style={{
-    display: "flex",
-    alignItems: "center",
-    gap: "10px",
-  }}
->
+<div className="qty">
   <button
     onClick={() =>
       setQuantity((q) =>
