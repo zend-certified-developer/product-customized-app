@@ -114,15 +114,11 @@ export default function Index() {
           </div>
           <p className="hm-usage">
             {totalProducts} of {limit} customizable products used
-            {totalProducts < limit && percent >= 80 && (
-              <>
-                {" "}
-                ·{" "}
-                <a href={upgradeUrl} target="_top" className="hm-link">
-                  See plans
-                </a>
-              </>
-            )}
+            {" "}
+            ·{" "}
+            <a href={upgradeUrl} target="_top" className="hm-link">
+              View plans
+            </a>
           </p>
         </div>
 
