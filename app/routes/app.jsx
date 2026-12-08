@@ -27,7 +27,7 @@ export default function App() {
 
       <Outlet />
 
-      {supportEmail && (
+            {supportEmail && (
         <p
           style={{
             textAlign: "center",
@@ -35,9 +35,12 @@ export default function App() {
             color: "#666",
           }}
         >
-          Need help?{" "}
-          <a href={`mailto:${supportEmail}?subject=Designify%20support`}>
-            Contact support
+          Need help? Email us at{" "}
+          <a
+            href={`mailto:${supportEmail}?subject=Designify%20support`}
+            target="_top"
+          >
+            {supportEmail}
           </a>
         </p>
       )}
