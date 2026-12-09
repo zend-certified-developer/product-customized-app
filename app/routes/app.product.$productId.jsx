@@ -27,81 +27,79 @@ export async function loader({ request, params }) {
   return { product, productColors, variants };
 }
 
+const COLOR_FIELDS = [
+  "colorName", "colorCode",
+  "frontEnabled", "backEnabled", "leftEnabled", "rightEnabled",
+  "frontImage", "backImage", "leftImage", "rightImage",
+  "frontX", "frontY", "frontWidth", "frontHeight",
+  "backX", "backY", "backWidth", "backHeight",
+  "leftX", "leftY", "leftWidth", "leftHeight",
+  "rightX", "rightY", "rightWidth", "rightHeight",
+];
 export async function action({ request }) {
- const { session } = await authenticate.admin(request);
-const shop = session.shop;
+  const { session } = await authenticate.admin(request);
+  const shop = session.shop;
 
   const formData = await request.formData();
-
   const colorData = formData.get("colorData");
+  if (!colorData) return { saved: true };
 
-  if (colorData) {
-    const colors = JSON.parse(colorData);
-    const owned = await prisma.customizableProduct.findMany({
-  where: { shop },
-  select: { productId: true },
-});
-const ownedIds = new Set(owned.map((p) => p.productId));
-
-     console.log("========== COLORS RECEIVED ==========");
-  console.log(JSON.stringify(colors, null, 2));
-    for (const color of colors) {
-      if (!ownedIds.has(color.productId)) continue;
-        
-       console.log("Saving variant:", color.variantId);
-  
-const result = await prisma.productColor.upsert({
-      where: {
-        variantId: color.variantId,
-      },
-        update: {
-          shop,
-          colorName: color.colorName,
-          colorCode: color.colorCode,
-
-          frontEnabled: color.frontEnabled,
-          backEnabled: color.backEnabled,
-          leftEnabled: color.leftEnabled,
-          rightEnabled: color.rightEnabled,
-
-          frontImage: color.frontImage,
-          backImage: color.backImage,
-          leftImage: color.leftImage,
-          rightImage: color.rightImage,
-
-          frontX: color.frontX,
-          frontY: color.frontY,
-          frontWidth: color.frontWidth,
-          frontHeight: color.frontHeight,
-
-          backX: color.backX,
-          backY: color.backY,
-          backWidth: color.backWidth,
-          backHeight: color.backHeight,
-
-          leftX: color.leftX,
-          leftY: color.leftY,
-          leftWidth: color.leftWidth,
-          leftHeight: color.leftHeight,
-
-          rightX: color.rightX,
-          rightY: color.rightY,
-          rightWidth: color.rightWidth,
-          rightHeight: color.rightHeight,
-        },
-
-        create: { ...color, shop },
-      });
-       console.log("Saved Result:");
-    console.log(result);
-    }
+  let colors;
+  try {
+    colors = JSON.parse(colorData);
+  } catch {
+    return { saved: false, error: "Invalid data." };
+  }
+  if (!Array.isArray(colors)) {
+    return { saved: false, error: "Invalid data." };
   }
 
-  return {
-    saved: true,
-  };
-}
+  // Sirf is shop ke apne products, aur unke asli variants
+  const productIds = [...new Set(colors.map((c) => c?.productId))].filter(Boolean);
+  const products = await prisma.customizableProduct.findMany({
+    where: { shop, productId: { in: productIds } },
+    select: { productId: true, variantData: true },
+  });
 
+  const validVariants = new Map();
+  for (const p of products) {
+    let list = [];
+    try {
+      list = JSON.parse(p.variantData || "[]");
+    } catch {}
+    validVariants.set(p.productId, new Set(list.map((v) => v.id)));
+  }
+
+  for (const color of colors) {
+    if (!color) continue;
+    if (!validVariants.get(color.productId)?.has(color.variantId)) continue;
+
+    const existing = await prisma.productColor.findUnique({
+      where: { variantId: color.variantId },
+      select: { shop: true },
+    });
+    if (existing && existing.shop && existing.shop !== shop) continue;
+
+    // sirf allowed fields, form ka baaki kuch nahi
+    const data = {};
+    for (const key of COLOR_FIELDS) {
+      if (color[key] !== undefined) data[key] = color[key];
+    }
+
+    await prisma.productColor.upsert({
+      where: { variantId: color.variantId },
+      update: { ...data, shop },
+      create: {
+        ...data,
+        shop,
+        productId: color.productId,
+        variantId: color.variantId,
+      },
+    });
+  }
+
+  return { saved: true };
+}
 const SIDES = [
   { key: "front", label: "Front" },
   { key: "back", label: "Back" },
@@ -118,6 +116,7 @@ export default function ProductEdit() {
   const [editingSide, setEditingSide] = useState("front");
   const [selectedVariant, setSelectedVariant] = useState(null);
   const [areaSaved, setAreaSaved] = useState(false);
+  const [dirty, setDirty] = useState(false);
   const [printArea, setPrintArea] = useState({
     x: 170,
     y: 140,
@@ -187,6 +186,7 @@ export default function ProductEdit() {
   }, [printAreaModal]);
 
   const updateVariant = (variant, patch) => {
+    setDirty(true);
     setVariantSettings((prev) => ({
       ...prev,
       [variant.id]: {
@@ -285,6 +285,7 @@ export default function ProductEdit() {
   };
 
   const savePrintArea = () => {
+    setDirty(true);
     const variant = selectedVariant.variant;
 
     setVariantSettings((prev) => ({
@@ -321,6 +322,9 @@ export default function ProductEdit() {
   };
 
   const saving = fetcher.state === "submitting";
+    useEffect(() => {
+    if (fetcher.data?.saved) setDirty(false);
+  }, [fetcher.data]);
 
   const modalImage = selectedVariant?.color?.[`${editingSide}Image`];
 
@@ -341,12 +345,16 @@ export default function ProductEdit() {
         </div>
       </div>
 
-      {fetcher.data?.saved && (
+      {fetcher.data?.saved && !dirty && (
         <div className="pr-alert pr-alert-ok">
           <p>Changes saved successfully.</p>
         </div>
       )}
-
+ {fetcher.data?.error && (
+        <div className="pr-alert pr-alert-warn">
+          <p>{fetcher.data.error}</p>
+        </div>
+      )}
       <p className="pe-hint">Colors ({variants.length})</p>
 
       {variants.map((variant) => {
@@ -447,7 +455,17 @@ export default function ProductEdit() {
 
       <div className="pe-savebar">
         <span className="pe-savemsg">
-          Image and print area changes are saved only after you click Save.
+          {saving ? (
+            "Saving..."
+          ) : dirty ? (
+            "You have unsaved changes."
+          ) : fetcher.data?.error ? (
+            <span style={{ color: "#b42318" }}>{fetcher.data.error}</span>
+          ) : fetcher.data?.saved ? (
+            <span style={{ color: "#067647" }}>✓ All changes saved</span>
+          ) : (
+            "Image and print area changes are saved only after you click Save."
+          )}
         </span>
         <button
           className="hm-btn hm-btn-primary"

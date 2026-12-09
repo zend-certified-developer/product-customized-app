@@ -1,7 +1,7 @@
 import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
-import { Form, useLoaderData, useNavigation } from "react-router";
-import { useRef, useState } from "react";
+import { Form, useActionData, useLoaderData, useNavigation } from "react-router";
+import { useEffect, useRef, useState } from "react";
 import "../dashboard.css";
 import "../home.css";
 import "../settings.css";
@@ -38,7 +38,7 @@ export const action = async ({ request }) => {
     },
   });
 
-  return null;
+   return { saved: true };
 };
 
 const CART_SNIPPET = `{% for property in item.properties %}
@@ -70,6 +70,12 @@ export default function Settings() {
   const { enabled } = useLoaderData();
   const navigation = useNavigation();
   const saving = navigation.state === "submitting";
+    const actionData = useActionData();
+  const [dirty, setDirty] = useState(false);
+
+  useEffect(() => {
+    if (actionData?.saved) setDirty(false);
+  }, [actionData]);
 
   const [copied, setCopied] = useState(false);
   const snippetRef = useRef(null);
@@ -106,7 +112,7 @@ export default function Settings() {
         </div>
         <p className="st-note">Turn the customizer on or off for your store.</p>
 
-        <Form method="post">
+                <Form method="post" onChange={() => setDirty(true)}>
           <div className="st-options">
             <label className="st-option">
               <input
@@ -135,13 +141,25 @@ export default function Settings() {
             </label>
           </div>
 
-          <button
-            type="submit"
-            className="hm-btn hm-btn-primary"
-            disabled={saving}
-          >
-            {saving ? "Saving..." : "Save settings"}
-          </button>
+                   <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+            <button
+              type="submit"
+              className="hm-btn hm-btn-primary"
+              disabled={saving}
+            >
+              {saving ? "Saving..." : "Save settings"}
+            </button>
+
+            <span style={{ fontSize: "14px", color: "#666" }}>
+              {saving ? (
+                "Saving..."
+              ) : dirty ? (
+                "You have unsaved changes."
+              ) : actionData?.saved ? (
+                <span style={{ color: "#067647" }}>✓ Settings saved</span>
+              ) : null}
+            </span>
+          </div>
         </Form>
       </div>
 
